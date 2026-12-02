@@ -148,7 +148,7 @@ export function getSaleCreativeFileUrl(sale: SaleItem): string | null {
   const raw = sale.creativeUrl
   if (!raw) return null
   if (/^https?:\/\//i.test(raw)) return raw
-  return pb.files.getURL({ collectionIdOrName: 'sales', id: sale.id }, raw)
+  return pb.files.getURL({ collectionName: 'sales', id: sale.id }, raw)
 }
 
 /**
