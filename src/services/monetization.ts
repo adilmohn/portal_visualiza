@@ -35,6 +35,10 @@ export interface SaleItem {
   endDate?: string
   amount: number
   status: SaleStatus
+  creativeUrl: string | null
+  targetUrl: string
+  impressions: number
+  clicks: number
   created: string
   updated: string
   expand?: {
@@ -50,7 +54,14 @@ export interface SaleFormData {
   endDate?: string
   amount: number
   status?: SaleStatus
+  targetUrl?: string
+  /** Arquivo de criativo (JPG/PNG até 2MB) enviado via multipart FormData */
+  creativeFile?: File | null
 }
+
+/** Limites do criativo enviável pelo formulário de venda */
+export const CREATIVE_MAX_SIZE_BYTES = 2 * 1024 * 1024 // 2MB
+export const CREATIVE_ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const
 
 export interface MonetizationBillingMetrics {
   totalAtivo: number
@@ -121,10 +132,23 @@ function mapRecordToSale(rec: Record<string, unknown>): SaleItem {
     endDate: (rec.endDate as string) || undefined,
     amount: typeof rec.amount === 'number' ? rec.amount : Number(rec.amount) || 0,
     status: (rec.status as SaleStatus) || 'ativa',
+    creativeUrl: (rec.creativeUrl as string) || null,
+    targetUrl: (rec.targetUrl as string) || '',
+    impressions:
+      typeof rec.impressions === 'number' ? rec.impressions : Number(rec.impressions) || 0,
+    clicks: typeof rec.clicks === 'number' ? rec.clicks : Number(rec.clicks) || 0,
     created: (rec.created as string) || '',
     updated: (rec.updated as string) || '',
     expand: expandedPackage ? { packageId: expandedPackage } : undefined,
   }
+}
+
+/** URL pública do criativo enviado na venda (campo creativeFile do PocketBase) */
+export function getSaleCreativeFileUrl(sale: SaleItem): string | null {
+  const raw = sale.creativeUrl
+  if (!raw) return null
+  if (/^https?:\/\//i.test(raw)) return raw
+  return pb.files.getURL({ collectionIdOrName: 'sales', id: sale.id }, raw)
 }
 
 /**
@@ -213,6 +237,21 @@ export async function createSale(data: SaleFormData): Promise<SaleItem> {
   if (data.endDate && data.endDate.trim()) {
     payload.endDate = data.endDate
   }
+  if (data.targetUrl !== undefined) {
+    payload.targetUrl = data.targetUrl.trim()
+  }
+  if (data.creativeFile) {
+    // Upload de arquivo vai por multipart FormData (campo file creativeFile)
+    const form = new FormData()
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) form.append(key, String(value))
+    })
+    form.append('creativeFile', data.creativeFile)
+    const record = await pb.collection('sales').create(form, {
+      expand: 'packageId',
+    })
+    return mapRecordToSale(record as unknown as Record<string, unknown>)
+  }
 
   const record = await pb.collection('sales').create(payload, {
     expand: 'packageId',
@@ -232,6 +271,20 @@ export async function updateSale(id: string, data: Partial<SaleFormData>): Promi
   if (data.endDate !== undefined) payload.endDate = data.endDate || null
   if (data.amount !== undefined) payload.amount = Number(data.amount)
   if (data.status !== undefined) payload.status = data.status
+  if (data.targetUrl !== undefined) payload.targetUrl = data.targetUrl.trim()
+
+  if (data.creativeFile) {
+    // Upload de arquivo vai por multipart FormData (campo file creativeFile)
+    const form = new FormData()
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) form.append(key, String(value))
+    })
+    form.append('creativeFile', data.creativeFile)
+    const record = await pb.collection('sales').update(id, form, {
+      expand: 'packageId',
+    })
+    return mapRecordToSale(record as unknown as Record<string, unknown>)
+  }
 
   const record = await pb.collection('sales').update(id, payload, {
     expand: 'packageId',

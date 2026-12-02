@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Eye, MousePointerClick } from 'lucide-react'
 import {
   Package,
   Plus,
@@ -43,6 +44,8 @@ import {
   PERIOD_LABELS,
   PACKAGE_STATUS_LABELS,
   SALE_STATUS_LABELS,
+  CREATIVE_MAX_SIZE_BYTES,
+  CREATIVE_ACCEPTED_TYPES,
   type PackageItem,
   type PackageMediaType,
   type PackagePeriod,
@@ -94,8 +97,12 @@ export function AdminMonetization() {
     endDate: '',
     amount: 0,
     status: 'ativa',
+    targetUrl: '',
+    creativeFile: null,
   })
   const [saleFormError, setSaleFormError] = useState<string | null>(null)
+  const [creativeError, setCreativeError] = useState<string | null>(null)
+  const [creativePreviewUrl, setCreativePreviewUrl] = useState<string | null>(null)
 
   // Handlers for Package CRUD
   const handleOpenCreatePackage = () => {
@@ -175,9 +182,36 @@ export function AdminMonetization() {
       endDate: '',
       amount: firstActive ? firstActive.price : 0,
       status: 'ativa',
+      targetUrl: '',
+      creativeFile: null,
     })
     setSaleFormError(null)
+    setCreativeError(null)
+    setCreativePreviewUrl(null)
     setSaleModalOpen(true)
+  }
+
+  /** Valida tipo (JPG/PNG) e tamanho (até 2MB) do criativo escolhido */
+  const handleCreativeFileChange = (file: File | null) => {
+    setCreativeError(null)
+    if (creativePreviewUrl) {
+      URL.revokeObjectURL(creativePreviewUrl)
+      setCreativePreviewUrl(null)
+    }
+    if (!file) {
+      setSaleFormData((prev) => ({ ...prev, creativeFile: null }))
+      return
+    }
+    if (!CREATIVE_ACCEPTED_TYPES.includes(file.type as (typeof CREATIVE_ACCEPTED_TYPES)[number])) {
+      setCreativeError('Formato inválido. Envie um arquivo JPG ou PNG.')
+      return
+    }
+    if (file.size > CREATIVE_MAX_SIZE_BYTES) {
+      setCreativeError('Arquivo muito grande. O tamanho máximo é 2MB.')
+      return
+    }
+    setSaleFormData((prev) => ({ ...prev, creativeFile: file }))
+    setCreativePreviewUrl(URL.createObjectURL(file))
   }
 
   const handlePackageSelectForSale = (pkgId: string) => {
@@ -210,6 +244,14 @@ export function AdminMonetization() {
     if (saleFormData.amount < 0 || isNaN(saleFormData.amount)) {
       setSaleFormError('Informe um valor de cobrança válido.')
       return
+    }
+    if (saleFormData.targetUrl && saleFormData.targetUrl.trim()) {
+      try {
+        new URL(saleFormData.targetUrl.trim())
+      } catch {
+        setSaleFormError('Informe uma URL de destino válida (começando com https://).')
+        return
+      }
     }
 
     const ok = await handleCreateSale(saleFormData)
@@ -543,6 +585,7 @@ export function AdminMonetization() {
                           <th className="py-3 px-4">Pacote</th>
                           <th className="py-3 px-4">Período de Veiculação</th>
                           <th className="py-3 px-4">Valor Cobrado</th>
+                          <th className="py-3 px-4">Impressões / Cliques</th>
                           <th className="py-3 px-4">Status</th>
                           <th className="py-3 px-4 text-right">Alterar Status</th>
                         </tr>
@@ -585,6 +628,18 @@ export function AdminMonetization() {
                                 style: 'currency',
                                 currency: 'BRL',
                               }).format(sale.amount)}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                  {sale.impressions} impressões
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <MousePointerClick className="h-3.5 w-3.5" aria-hidden="true" />
+                                  {sale.clicks} cliques
+                                </span>
+                              </div>
                             </td>
                             <td className="py-3 px-4">
                               <Badge
@@ -677,6 +732,20 @@ export function AdminMonetization() {
                               <span>{new Date(sale.endDate).toLocaleDateString('pt-BR')}</span>
                             </div>
                           )}
+                          <div className="flex justify-between">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              Impressões:
+                            </span>
+                            <span>{sale.impressions}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="inline-flex items-center gap-1.5">
+                              <MousePointerClick className="h-3.5 w-3.5" aria-hidden="true" />
+                              Cliques:
+                            </span>
+                            <span>{sale.clicks}</span>
+                          </div>
                           <div className="flex justify-between pt-1 border-t border-border/50 text-sm font-bold text-foreground font-mono">
                             <span>Valor:</span>
                             <span>
@@ -1162,6 +1231,57 @@ export function AdminMonetization() {
                     className="h-11 sm:h-9"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="sale-targetUrl" className="text-xs font-semibold">
+                  URL de Destino do Anúncio
+                </Label>
+                <Input
+                  id="sale-targetUrl"
+                  type="url"
+                  inputMode="url"
+                  value={saleFormData.targetUrl || ''}
+                  onChange={(e) =>
+                    setSaleFormData((prev) => ({ ...prev, targetUrl: e.target.value }))
+                  }
+                  placeholder="https://empresa.com.br/promocao"
+                  className="h-11 sm:h-9"
+                  autoComplete="off"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="sale-creative" className="text-xs font-semibold">
+                  Criativo (JPG ou PNG, até 2MB)
+                </Label>
+                <Input
+                  id="sale-creative"
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  onChange={(e) => handleCreativeFileChange(e.target.files?.[0] ?? null)}
+                  className="h-11 sm:h-9 file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-xs file:font-semibold"
+                  aria-describedby={creativeError ? 'sale-creative-error' : undefined}
+                />
+                {creativePreviewUrl && (
+                  <div className="mt-2 flex items-center gap-3">
+                    <img
+                      src={creativePreviewUrl}
+                      alt="Pré-visualização do criativo escolhido"
+                      width={96}
+                      height={64}
+                      className="h-16 w-24 rounded-md border border-border object-cover"
+                    />
+                    <span className="text-xs text-muted-foreground">
+                      {saleFormData.creativeFile?.name}
+                    </span>
+                  </div>
+                )}
+                {creativeError && (
+                  <p id="sale-creative-error" role="alert" className="text-xs text-destructive">
+                    {creativeError}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
