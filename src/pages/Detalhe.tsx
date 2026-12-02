@@ -47,6 +47,7 @@ import { useListingDetail } from '@/hooks/use-listing-detail'
 import { useListingReviews } from '@/hooks/use-reviews'
 import { useListingClicks } from '@/hooks/use-listing-clicks'
 import { ListingVouchers } from '@/components/ListingVouchers'
+import { SidebarBanner, BottomBanner, AdPopup } from '@/components/ads/AdSlots'
 import pb from '@/lib/pocketbase/client'
 import { recordContactEvent, ContactChannel, ListingPhoto } from '@/services/listing-detail'
 import { trackListingClick, formatCounterValue } from '@/services/counters'
@@ -645,8 +646,20 @@ export default function Detalhe() {
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Slot: banner lateral (desktop: coluna; mobile: card inline no topo) */}
+        <div className="lg:hidden mb-6 lg:col-span-12">
+          <SidebarBanner inlineOnMobile />
+        </div>
+        <aside
+          aria-label="Publicidade lateral"
+          className="hidden lg:block lg:col-span-4 order-last"
+        >
+          <div className="sticky top-24">
+            <SidebarBanner />
+          </div>
+        </aside>
         {/* Left Column: Listing Details & Promotions */}
-        <div className="lg:col-span-8 space-y-8">
+        <div className="lg:col-span-6 space-y-8">
           {/* Header Block */}
           <div className="space-y-3 pb-6 border-b">
             <div className="flex flex-wrap items-center gap-2">
@@ -1297,6 +1310,10 @@ export default function Detalhe() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Slots de publicidade */}
+      <BottomBanner />
+      <AdPopup />
     </div>
   )
 }

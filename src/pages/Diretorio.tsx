@@ -32,6 +32,14 @@ import {
 import { useListingSearch } from '@/hooks/use-listing-search'
 import { useListingClicks } from '@/hooks/use-listing-clicks'
 import {
+  DirectoryHighlights,
+  SidebarBanner,
+  BottomBanner,
+  AdPopup,
+  getCreativeUrl,
+} from '@/components/ads/AdSlots'
+import { useActiveAds, type AdItem } from '@/hooks/use-active-ads'
+import {
   ListingType,
   ListingItem,
   getDirectoryLocations,
@@ -505,6 +513,15 @@ export default function Diretorio() {
 
       {/* Main Content: Loading, Error, Empty or Results Grid */}
       <main aria-live="polite">
+        {/* Slot: destaque patrocinado antes dos orgânicos (mobile: inline acima da grade) */}
+        <DirectoryHighlights
+          organicIds={items.map((l) => l.id)}
+          renderCard={(ad) => <DirectoryAdCard ad={ad} />}
+        />
+        {/* Slot: banner lateral (desktop: coluna; mobile: card inline) */}
+        <div className="md:hidden mb-6">
+          <SidebarBanner inlineOnMobile />
+        </div>
         {status === 'loading' && (
           <div
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
@@ -633,7 +650,84 @@ export default function Diretorio() {
           </div>
         )}
       </main>
+
+      {/* Slot: banner lateral desktop (coluna fixa à direita da grade) */}
+      <aside
+        aria-label="Publicidade lateral"
+        className="hidden lg:block fixed right-4 top-24 w-56 z-30"
+      >
+        <SidebarBanner />
+      </aside>
+
+      {/* Slot: barra fixa no rodapé (fechar esconde só nesta sessão) */}
+      <BottomBanner />
+
+      {/* Slot: popup dispensável (máx. 1x por sessão) */}
+      <AdPopup />
     </div>
+  )
+}
+
+/**
+ * Card de anúncio pago no diretório, com o MESMO layout visual do ListingCard orgânico
+ * (foto, badge, nome, local, clique para o targetUrl do anunciante).
+ */
+function DirectoryAdCard({ ad }: { ad: AdItem }) {
+  const creativeUrl = getCreativeUrl(ad)
+  const kw = 'office'
+  const fallback = `https://img.usecurling.com/p/600/360?q=${kw}&color=slate`
+  return (
+    <Card className="flex flex-col h-full overflow-hidden border border-amber-300/50 bg-amber-500/5 hover:shadow-md transition-shadow group">
+      <div className="relative aspect-[16/10] w-full bg-muted overflow-hidden">
+        <img
+          src={creativeUrl || fallback}
+          alt={`Publicidade de ${ad.advertiserName}`}
+          loading="lazy"
+          width={600}
+          height={375}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+        />
+        <div className="absolute top-3 left-3">
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300 shadow-sm">
+            Patrocinado
+          </span>
+        </div>
+      </div>
+      <CardHeader className="p-5 pb-2">
+        <h3 className="text-lg font-bold text-foreground leading-snug line-clamp-1">
+          {ad.advertiserName}
+        </h3>
+      </CardHeader>
+      <CardContent className="p-5 pt-0 pb-4 mt-auto">
+        <p className="text-xs text-muted-foreground mb-3">
+          {ad.packageName || 'Anúncio patrocinado'}
+        </p>
+        <AdLinkForCard ad={ad} />
+      </CardContent>
+    </Card>
+  )
+}
+
+function AdLinkForCard({ ad }: { ad: AdItem }) {
+  const { trackClick } = useActiveAds()
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          const url = await trackClick(ad.id)
+          const target = url || ad.targetUrl
+          if (target) window.open(target, '_blank', 'noopener,noreferrer')
+        } catch {
+          // silencioso
+        }
+      }}
+      aria-label={`Abrir site de ${ad.advertiserName} em nova aba`}
+      className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-amber-300/60 bg-amber-500/10 px-4 py-2.5 text-sm font-semibold text-amber-800 dark:text-amber-200 min-h-[44px] hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+    >
+      Conhecer
+      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+    </button>
   )
 }
 
