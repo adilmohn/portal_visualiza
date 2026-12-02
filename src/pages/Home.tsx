@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Search, Users, BarChart3, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { HomeDirectorySection } from '@/components/home/HomeDirectorySection'
 
 export default function Home() {
   return (
@@ -143,6 +144,11 @@ export default function Home() {
           </Card>
         </div>
       </section>
+
+      {/* Diretório de Negócios e Soluções — anúncios aprovados */}
+      <div className="w-full max-w-7xl mx-auto px-4">
+        <HomeDirectorySection />
+      </div>
     </div>
   )
 }
