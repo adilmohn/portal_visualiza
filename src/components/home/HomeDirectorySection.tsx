@@ -24,9 +24,20 @@ const TYPE_ICON: Record<ListingType, typeof Building2> = {
 
 /** Fallback de imagem: mesma estratégia visual usada no /diretorio (placeholder por query). */
 function listingPhotoUrl(item: ListingItem): string {
-  const photo = item.photos?.[0]
-  if (photo) return photo
-  return `https://img.usecurling.com/p/640/360?q=business&color=gray`
+  if (item.photo) {
+    if (item.photo.startsWith('http')) return item.photo
+    const base = import.meta.env.VITE_POCKETBASE_URL || ''
+    return `${base.replace(/\/$/, '')}${item.photo}`
+  }
+  const keywordMap: Record<ListingType, string> = {
+    empresa: 'office',
+    negocio: 'store',
+    solucao: 'technology',
+    produto: 'product',
+    servico: 'service',
+  }
+  const kw = keywordMap[item.type] || 'business'
+  return `https://img.usecurling.com/p/640/360?q=${kw}&color=gray`
 }
 
 function DirectoryCard({ item }: { item: ListingItem }) {
