@@ -15,9 +15,19 @@ import {
   Building2,
   Loader2,
   RefreshCw,
+  Trash2,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { usePromotionsAndVouchers, type UserListingOption } from '@/hooks/use-vouchers'
+import pb from '@/lib/pocketbase/client'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -53,6 +63,45 @@ export function Area() {
   // Listing Create / Edit Modal State
   const [listingModalOpen, setListingModalOpen] = useState(false)
   const [listingToEdit, setListingToEdit] = useState<UserListingOption | null>(null)
+
+  // Listing Delete State
+  const [listingToDelete, setListingToDelete] = useState<UserListingOption | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [removingIds, setRemovingIds] = useState<string[]>([])
+
+  const handleOpenDeleteListing = (listing: UserListingOption) => {
+    setListingToDelete(listing)
+  }
+
+  const handleConfirmDeleteListing = async () => {
+    if (!listingToDelete) return
+    setIsDeleting(true)
+    try {
+      await pb.collection('listings').delete(listingToDelete.id)
+      setRemovingIds((prev) => [...prev, listingToDelete.id])
+      toast({
+        title: 'Anúncio excluído!',
+        description: `O anúncio "${listingToDelete.name}" foi removido permanentemente.`,
+      })
+      // fade out + reload list
+      setTimeout(async () => {
+        setRemovingIds((prev) => prev.filter((id) => id !== listingToDelete.id))
+        setListingToDelete(null)
+        await reload()
+      }, 350)
+    } catch (err: unknown) {
+      console.error('Erro ao excluir anúncio:', err)
+      toast({
+        title: 'Erro ao excluir anúncio',
+        description:
+          (err as { message?: string })?.message ||
+          'Não foi possível excluir o anúncio. Tente novamente mais tarde.',
+        variant: 'destructive',
+      })
+    } finally {
+      setIsDeleting(false)
+    }
+  }
 
   const handleOpenCreateListing = () => {
     setListingToEdit(null)
@@ -278,7 +327,9 @@ export function Area() {
                   return (
                     <div
                       key={l.id}
-                      className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 text-sm gap-2"
+                      className={`flex items-center justify-between p-3 rounded-lg border bg-muted/20 text-sm gap-2 transition-opacity duration-300 ${
+                        removingIds.includes(l.id) ? 'opacity-0' : 'opacity-100'
+                      }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         {mainPhoto ? (
@@ -321,16 +372,28 @@ export function Area() {
                         </div>
                       </div>
 
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleOpenEditListing(l)}
-                        className="gap-1 min-h-[36px] text-xs font-medium shrink-0"
-                        aria-label={`Editar anúncio ${l.name}`}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        <span>Editar</span>
-                      </Button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenEditListing(l)}
+                          className="gap-1 min-h-[44px] text-xs font-medium"
+                          aria-label={`Editar anúncio ${l.name}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Editar</span>
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenDeleteListing(l)}
+                          className="gap-1 min-h-[44px] text-xs font-medium text-destructive hover:bg-destructive/10 shrink-0"
+                          aria-label={`Excluir anúncio ${l.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Excluir</span>
+                        </Button>
+                      </div>
                     </div>
                   )
                 })}
@@ -605,6 +668,51 @@ export function Area() {
         userId={user?.id || ''}
         onSaved={reload}
       />
+
+      {/* Dialog for Deleting Listing */}
+      <Dialog open={Boolean(listingToDelete)} onOpenChange={(o) => !o && setListingToDelete(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Excluir anúncio</DialogTitle>
+            <DialogDescription>
+              Esta ação não pode ser desfeita.
+              {listingToDelete
+                ? ` O anúncio "${listingToDelete.name}" será removido permanentemente.`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setListingToDelete(null)}
+              disabled={isDeleting}
+              className="min-h-[44px]"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDeleteListing}
+              disabled={isDeleting}
+              className="min-h-[44px] gap-1.5 font-semibold"
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Excluindo...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" />
+                  <span>Excluir</span>
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

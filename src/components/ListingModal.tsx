@@ -39,6 +39,7 @@ import pb from '@/lib/pocketbase/client'
 import { toast } from '@/hooks/use-toast'
 import type { UserListingOption } from '@/hooks/use-vouchers'
 import type { ListingTypeOption } from '@/pages/Cadastro'
+import { SEGMENTO_OPTIONS, isSegmentoValue, type SegmentoValue } from '@/lib/segmento'
 
 interface ViaCepResponse {
   cep?: string
@@ -75,6 +76,7 @@ export function ListingModal({
 
   // Form Fields
   const [type, setType] = useState<ListingTypeOption | ''>('')
+  const [segmento, setSegmento] = useState<SegmentoValue | ''>('')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [email, setEmail] = useState('')
@@ -95,15 +97,18 @@ export function ListingModal({
   // Map Pin
   const [pinEnabled, setPinEnabled] = useState(false)
 
+  const MAX_PHOTOS = 3
+
   // Photos State: existing photos from backend
   const [existingPhotos, setExistingPhotos] = useState<ExistingPhoto[]>([])
   const [mainPhotoId, setMainPhotoId] = useState<string | null>(null)
+  const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([])
 
-  // New photo upload
-  const [newPhotoFile, setNewPhotoFile] = useState<File | null>(null)
-  const [newPhotoPreview, setNewPhotoPreview] = useState<string | null>(null)
+  // New photo uploads (limite total de 3 fotos por anúncio)
+  const [newPhotoFiles, setNewPhotoFiles] = useState<File[]>([])
+  const [newPhotoPreviews, setNewPhotoPreviews] = useState<string[]>([])
   const [newPhotoError, setNewPhotoError] = useState<string | null>(null)
-  const [newPhotoAsMain, setNewPhotoAsMain] = useState(false)
+  const [mainNewIndex, setMainNewIndex] = useState<number | null>(null)
 
   // Status & Validation
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -115,6 +120,11 @@ export function ListingModal({
     if (open) {
       if (listingToEdit) {
         setType((listingToEdit.type as ListingTypeOption) || 'empresa')
+        setSegmento(
+          listingToEdit.segmento && isSegmentoValue(listingToEdit.segmento)
+            ? (listingToEdit.segmento as SegmentoValue)
+            : '',
+        )
         setName(listingToEdit.name || '')
         setDescription(listingToEdit.description || '')
         setEmail(listingToEdit.email || '')
@@ -138,10 +148,12 @@ export function ListingModal({
         setExistingPhotos(photos)
         const main = photos.find((p) => p.isMain) || photos[0]
         setMainPhotoId(main ? main.id : null)
-        setNewPhotoAsMain(photos.length === 0)
+        setRemovedPhotoIds([])
+        setMainNewIndex(photos.length === 0 ? 0 : null)
       } else {
         // Create mode
         setType('servico')
+        setSegmento('')
         setName('')
         setDescription('')
         setEmail(pb.authStore.record?.email || '')
@@ -158,14 +170,15 @@ export function ListingModal({
         setCepErrorMsg(null)
         setExistingPhotos([])
         setMainPhotoId(null)
-        setNewPhotoAsMain(true)
+        setRemovedPhotoIds([])
+        setMainNewIndex(0)
       }
 
-      setNewPhotoFile(null)
-      if (newPhotoPreview) {
-        URL.revokeObjectURL(newPhotoPreview)
-      }
-      setNewPhotoPreview(null)
+      setNewPhotoFiles([])
+      setNewPhotoPreviews((prev) => {
+        prev.forEach((url) => URL.revokeObjectURL(url))
+        return []
+      })
       setNewPhotoError(null)
       setTouched({})
       setErrors({})
@@ -201,56 +214,73 @@ export function ListingModal({
     }
   }
 
-  // Photo change handler
+  // Photo change handler (até 3 fotos no total, contando as existentes)
+  const remainingExistingCount = existingPhotos.length - removedPhotoIds.length
+
   const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
     setNewPhotoError(null)
-    const file = e.target.files?.[0]
-    if (!file) {
-      setNewPhotoFile(null)
-      setNewPhotoPreview(null)
-      return
-    }
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (files.length === 0) return
 
     const validTypes = ['image/jpeg', 'image/jpg', 'image/png']
-    if (!validTypes.includes(file.type)) {
-      setNewPhotoError('Formato de imagem inválido. Aceito apenas JPG ou PNG.')
-      setNewPhotoFile(null)
-      setNewPhotoPreview(null)
-      return
-    }
-
     const maxBytes = 5 * 1024 * 1024 // 5MB
-    if (file.size > maxBytes) {
-      setNewPhotoError('A imagem excede o tamanho máximo permitido de 5MB.')
-      setNewPhotoFile(null)
-      setNewPhotoPreview(null)
+    const accepted: File[] = []
+    let errorMsg: string | null = null
+
+    for (const file of files) {
+      if (remainingExistingCount + newPhotoFiles.length + accepted.length >= MAX_PHOTOS) {
+        errorMsg = `Você pode manter no máximo ${MAX_PHOTOS} fotos por anúncio.`
+        break
+      }
+      if (!validTypes.includes(file.type)) {
+        errorMsg = 'Formato de imagem inválido. Aceito apenas JPG ou PNG.'
+        continue
+      }
+      if (file.size > maxBytes) {
+        errorMsg = `A imagem "${file.name}" excede o tamanho máximo permitido de 5MB.`
+        continue
+      }
+      accepted.push(file)
+    }
+
+    if (accepted.length === 0) {
+      setNewPhotoError(errorMsg || 'Não foi possível adicionar a imagem.')
       return
     }
 
-    setNewPhotoFile(file)
-    const previewUrl = URL.createObjectURL(file)
-    setNewPhotoPreview(previewUrl)
+    if (errorMsg) setNewPhotoError(errorMsg)
+    setNewPhotoFiles((prev) => [...prev, ...accepted])
+    setNewPhotoPreviews((prev) => [...prev, ...accepted.map((f) => URL.createObjectURL(f))])
   }
 
-  const removeNewPhoto = () => {
-    setNewPhotoFile(null)
-    if (newPhotoPreview) {
-      URL.revokeObjectURL(newPhotoPreview)
-      setNewPhotoPreview(null)
-    }
-    setNewPhotoError(null)
-    if (existingPhotos.length > 0 && !mainPhotoId) {
-      setMainPhotoId(existingPhotos[0].id)
-    }
+  const removeNewPhoto = (index: number) => {
+    setNewPhotoPreviews((prev) => {
+      const next = [...prev]
+      const [removed] = next.splice(index, 1)
+      if (removed) URL.revokeObjectURL(removed)
+      return next
+    })
+    setNewPhotoFiles((prev) => prev.filter((_, i) => i !== index))
+    setMainNewIndex((prev) => {
+      if (prev === null) return null
+      if (prev === index) return null
+      return prev > index ? prev - 1 : prev
+    })
+  }
+
+  const handleRemoveExistingPhoto = (photoId: string) => {
+    setRemovedPhotoIds((prev) => (prev.includes(photoId) ? prev : [...prev, photoId]))
+    setMainPhotoId((prev) => (prev === photoId ? null : prev))
   }
 
   const handleSetMainExistingPhoto = (photoId: string) => {
     setMainPhotoId(photoId)
-    setNewPhotoAsMain(false)
+    setMainNewIndex(null)
   }
 
-  const handleSetNewPhotoAsMain = () => {
-    setNewPhotoAsMain(true)
+  const handleSetNewPhotoAsMain = (index: number) => {
+    setMainNewIndex(index)
     setMainPhotoId(null)
   }
 
@@ -312,6 +342,7 @@ export function ListingModal({
         userId: userId || pb.authStore.record?.id,
         name: name.trim(),
         type: type as ListingTypeOption,
+        segmento: segmento || undefined,
         description: description.trim(),
         email: email.trim(),
         phone: phone.trim() || undefined,
@@ -337,41 +368,85 @@ export function ListingModal({
         listingId = created.id
       }
 
-      // 2. Upload new photo if provided
-      let newlyUploadedPhotoId: string | null = null
-      if (newPhotoFile && listingId) {
+      // 2. Delete photos removed by the user (removal = delete do registro em photos)
+      for (const removedId of removedPhotoIds) {
         try {
-          const photoFormData = new FormData()
-          photoFormData.append('listingId', listingId)
-          photoFormData.append('url', newPhotoFile)
-          // If new photo is marked as main or no existing photos
-          const shouldBeMain = newPhotoAsMain || existingPhotos.length === 0
-          photoFormData.append('isMain', shouldBeMain ? 'true' : 'false')
+          await pb.collection('photos').delete(removedId)
+        } catch (delErr) {
+          console.warn('Aviso ao remover foto:', delErr)
+        }
+      }
 
-          const createdPhoto = await pb.collection('photos').create(photoFormData)
-          newlyUploadedPhotoId = createdPhoto.id
-        } catch (photoErr) {
-          console.warn('Erro ao enviar foto:', photoErr)
+      // 3. Upload new photos (uma photos.create por arquivo via FormData)
+      const keptExistingCount = existingPhotos.length - removedPhotoIds.length
+      let uploadedPhotoIds: string[] = []
+      let photoFailures = 0
+      if (newPhotoFiles.length > 0 && listingId) {
+        for (let i = 0; i < newPhotoFiles.length; i++) {
+          try {
+            const photoFormData = new FormData()
+            photoFormData.append('listingId', listingId)
+            photoFormData.append('url', newPhotoFiles[i])
+            // First photo is main when nothing remains/is marked
+            const shouldBeMain =
+              (mainNewIndex === i && mainPhotoId === null) ||
+              (mainNewIndex === null && keptExistingCount === 0 && i === 0 && mainPhotoId === null)
+            photoFormData.append('isMain', shouldBeMain ? 'true' : 'false')
+
+            const createdPhoto = await pb.collection('photos').create(photoFormData)
+            uploadedPhotoIds.push(createdPhoto.id)
+          } catch (photoErr) {
+            photoFailures++
+            console.warn('Erro ao enviar foto:', photoErr)
+          }
+        }
+        if (photoFailures > 0) {
           toast({
-            title: 'Aviso sobre a foto',
-            description: 'O anúncio foi salvo, mas não foi possível enviar a nova imagem.',
+            title: 'Aviso sobre as fotos',
+            description: `O anúncio foi salvo, mas ${photoFailures} ${
+              photoFailures === 1
+                ? 'imagem não pôde ser enviada'
+                : 'imagens não puderam ser enviadas'
+            }.`,
             variant: 'destructive',
           })
         }
       }
 
-      // 3. Update main photo designation among existing photos
-      if (existingPhotos.length > 0) {
-        // If newly uploaded photo is main, set all existing isMain to false
-        const targetMainId = newPhotoAsMain && newlyUploadedPhotoId ? null : mainPhotoId
+      // 4. Update main photo designation among kept existing photos
+      const keptPhotos = existingPhotos.filter((ep) => !removedPhotoIds.includes(ep.id))
+      if (keptPhotos.length > 0) {
+        const targetMainId = mainNewIndex === null ? mainPhotoId : null
 
-        for (const ep of existingPhotos) {
+        for (const ep of keptPhotos) {
           const isThisMain = targetMainId === ep.id
           if (ep.isMain !== isThisMain) {
             try {
               await pb.collection('photos').update(ep.id, {
                 isMain: isThisMain,
               })
+            } catch (updateErr) {
+              console.warn('Aviso ao atualizar foto principal:', updateErr)
+            }
+          }
+        }
+      }
+
+      // 5. If a new uploaded photo is the main one, unmark all others
+      if (mainNewIndex !== null && uploadedPhotoIds[mainNewIndex]) {
+        for (const ep of keptPhotos) {
+          if (ep.isMain) {
+            try {
+              await pb.collection('photos').update(ep.id, { isMain: false })
+            } catch (updateErr) {
+              console.warn('Aviso ao atualizar foto principal:', updateErr)
+            }
+          }
+        }
+        for (let i = 0; i < uploadedPhotoIds.length; i++) {
+          if (i !== mainNewIndex && uploadedPhotoIds[i]) {
+            try {
+              await pb.collection('photos').update(uploadedPhotoIds[i], { isMain: false })
             } catch (updateErr) {
               console.warn('Aviso ao atualizar foto principal:', updateErr)
             }
@@ -474,7 +549,32 @@ export function ListingModal({
                 <p className="text-xs text-destructive">{errors.type || currentErrors.type}</p>
               )}
             </div>
+          </div>
 
+          {/* Segmento (opcional) */}
+          <div className="space-y-1.5">
+            <Label htmlFor="modal-listing-segmento" className="text-sm font-medium">
+              Segmento (opcional)
+            </Label>
+            <Select
+              value={segmento}
+              onValueChange={(val: SegmentoValue) => setSegmento(val)}
+              disabled={isSubmitting}
+            >
+              <SelectTrigger id="modal-listing-segmento" className="min-h-[44px]">
+                <SelectValue placeholder="Selecione o segmento" />
+              </SelectTrigger>
+              <SelectContent>
+                {SEGMENTO_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value} className="min-h-[44px]">
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="modal-listing-name" className="text-sm font-medium">
                 Nome <span className="text-destructive">*</span>
@@ -792,15 +892,17 @@ export function ListingModal({
               </p>
             </div>
 
-            {/* Existing Photos List (with Principal selection) */}
+            {/* Existing Photos List (with Principal selection and removal) */}
             {existingPhotos.length > 0 && (
               <div className="space-y-2">
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Fotos Atuais ({existingPhotos.length})
+                  Fotos Atuais ({existingPhotos.length - removedPhotoIds.length})
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {existingPhotos.map((photo) => {
-                    const isMain = mainPhotoId === photo.id && !newPhotoAsMain
+                    const isRemoved = removedPhotoIds.includes(photo.id)
+                    if (isRemoved) return null
+                    const isMain = mainPhotoId === photo.id && mainNewIndex === null
                     return (
                       <div
                         key={photo.id}
@@ -823,26 +925,38 @@ export function ListingModal({
                           )}
                         </div>
 
-                        <div className="pt-2 flex justify-center">
+                        <div className="pt-2 flex items-center gap-2">
                           <Button
                             type="button"
                             size="sm"
                             variant={isMain ? 'default' : 'outline'}
                             onClick={() => handleSetMainExistingPhoto(photo.id)}
-                            className="w-full h-8 text-xs min-h-[32px] gap-1"
+                            className="flex-1 h-8 text-xs min-h-[32px] gap-1"
                             disabled={isSubmitting}
                           >
                             {isMain ? (
                               <>
                                 <Check className="h-3.5 w-3.5" />
-                                <span>Foto Principal</span>
+                                <span>Principal</span>
                               </>
                             ) : (
                               <>
                                 <Star className="h-3.5 w-3.5" />
-                                <span>Definir como Principal</span>
+                                <span className="hidden sm:inline">Tornar Principal</span>
+                                <span className="sm:hidden">Principal</span>
                               </>
                             )}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleRemoveExistingPhoto(photo.id)}
+                            aria-label={`Remover foto ${photo.id}`}
+                            className="h-8 w-8 p-0 min-h-[32px] min-w-[32px] text-destructive hover:bg-destructive/10"
+                            disabled={isSubmitting}
+                          >
+                            <X className="h-4 w-4" />
                           </Button>
                         </div>
                       </div>
@@ -852,71 +966,86 @@ export function ListingModal({
               </div>
             )}
 
-            {/* Incluir Nova Foto */}
+            {/* Incluir Novas Fotos (até 3 no total) */}
             <div className="space-y-2 pt-1">
               <Label
                 htmlFor="modal-listing-photo"
                 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider"
               >
-                {existingPhotos.length > 0 ? 'Incluir Nova Foto' : 'Foto ou Logotipo'}
+                {existingPhotos.length - removedPhotoIds.length > 0 || newPhotoPreviews.length > 0
+                  ? 'Incluir Novas Fotos'
+                  : 'Fotos ou Logotipo'}
               </Label>
 
-              {newPhotoPreview ? (
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-border p-3 bg-muted/30">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={newPhotoPreview}
-                      alt="Pré-visualização"
-                      className="h-16 w-16 rounded-lg object-cover border border-border"
-                    />
-                    <div>
-                      <p className="text-sm font-medium text-foreground truncate max-w-[200px]">
-                        {newPhotoFile?.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {newPhotoFile ? `${(newPhotoFile.size / (1024 * 1024)).toFixed(2)} MB` : ''}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={newPhotoAsMain ? 'default' : 'outline'}
-                      onClick={handleSetNewPhotoAsMain}
-                      className="min-h-[36px] text-xs gap-1"
-                      disabled={isSubmitting}
-                    >
-                      {newPhotoAsMain ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" /> Principal
-                        </>
-                      ) : (
-                        <>
-                          <Star className="h-3.5 w-3.5" /> Marcar como Principal
-                        </>
-                      )}
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={removeNewPhoto}
-                      className="min-h-[36px] text-xs text-destructive hover:bg-destructive/10"
-                      disabled={isSubmitting}
-                    >
-                      <X className="h-4 w-4 mr-1" /> Remover
-                    </Button>
-                  </div>
+              {newPhotoPreviews.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {newPhotoPreviews.map((previewUrl, idx) => {
+                    const isNewMain = mainNewIndex === idx
+                    return (
+                      <div
+                        key={previewUrl}
+                        className={`relative rounded-xl overflow-hidden border-2 transition-all p-1.5 bg-muted/20 ${
+                          isNewMain
+                            ? 'border-primary ring-2 ring-primary/30 shadow-sm'
+                            : 'border-border/80 hover:border-border'
+                        }`}
+                      >
+                        <div className="aspect-video w-full rounded-lg overflow-hidden bg-black/5 relative">
+                          <img
+                            src={previewUrl}
+                            alt={`Pré-visualização da nova foto ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          {isNewMain && (
+                            <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground shadow">
+                              <Star className="h-3 w-3 fill-current" /> Principal
+                            </span>
+                          )}
+                        </div>
+                        <div className="pt-2 flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isNewMain ? 'default' : 'outline'}
+                            onClick={() => handleSetNewPhotoAsMain(idx)}
+                            className="flex-1 h-8 text-xs min-h-[32px] gap-1"
+                            disabled={isSubmitting}
+                          >
+                            {isNewMain ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" /> Principal
+                              </>
+                            ) : (
+                              <>
+                                <Star className="h-3.5 w-3.5" /> Principal
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => removeNewPhoto(idx)}
+                            aria-label={`Remover nova foto ${idx + 1}`}
+                            className="h-8 w-8 p-0 min-h-[32px] min-w-[32px] text-destructive hover:bg-destructive/10"
+                            disabled={isSubmitting}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
-              ) : (
+              )}
+
+              {remainingExistingCount + newPhotoFiles.length < MAX_PHOTOS && (
                 <div className="relative">
                   <Input
                     id="modal-listing-photo"
                     type="file"
                     accept="image/jpeg,image/png"
+                    multiple
                     onChange={handlePhotoChange}
                     disabled={isSubmitting}
                     className="min-h-[44px] cursor-pointer file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"

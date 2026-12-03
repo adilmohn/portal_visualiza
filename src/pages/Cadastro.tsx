@@ -42,6 +42,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { toast } from 'sonner'
+import { SEGMENTO_OPTIONS, type SegmentoValue } from '@/lib/segmento'
 
 export type ListingTypeOption = 'empresa' | 'negocio' | 'solucao' | 'produto' | 'servico'
 
@@ -85,6 +86,7 @@ export default function Cadastro() {
 
   // --- Step 2 States ---
   const [type, setType] = useState<ListingTypeOption | ''>('')
+  const [segmento, setSegmento] = useState<SegmentoValue | ''>('')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [email, setEmail] = useState('')
@@ -106,9 +108,10 @@ export default function Cadastro() {
   const [pinEnabled, setPinEnabled] = useState(false)
 
   // Photo
-  const [photoFile, setPhotoFile] = useState<File | null>(null)
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null)
+  const [photoFiles, setPhotoFiles] = useState<File[]>([])
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>([])
   const [photoError, setPhotoError] = useState<string | null>(null)
+  const MAX_PHOTOS = 3
 
   // Checkboxes
   const [termsAccepted, setTermsAccepted] = useState(false)
@@ -225,41 +228,49 @@ export default function Cadastro() {
 
   const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
     setPhotoError(null)
-    const file = e.target.files?.[0]
-    if (!file) {
-      setPhotoFile(null)
-      setPhotoPreview(null)
-      return
-    }
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (files.length === 0) return
 
     const validTypes = ['image/jpeg', 'image/jpg', 'image/png']
-    if (!validTypes.includes(file.type)) {
-      setPhotoError('Formato de imagem inválido. Aceito apenas JPG ou PNG.')
-      setPhotoFile(null)
-      setPhotoPreview(null)
-      return
-    }
-
     const maxBytes = 5 * 1024 * 1024 // 5MB
-    if (file.size > maxBytes) {
-      setPhotoError('A imagem excede o tamanho máximo permitido de 5MB.')
-      setPhotoFile(null)
-      setPhotoPreview(null)
+    const accepted: File[] = []
+    let errorMsg: string | null = null
+
+    for (const file of files) {
+      if (photoFiles.length + accepted.length >= MAX_PHOTOS) {
+        errorMsg = `Você pode adicionar no máximo ${MAX_PHOTOS} fotos por anúncio.`
+        break
+      }
+      if (!validTypes.includes(file.type)) {
+        errorMsg = 'Formato de imagem inválido. Aceito apenas JPG ou PNG.'
+        continue
+      }
+      if (file.size > maxBytes) {
+        errorMsg = `A imagem "${file.name}" excede o tamanho máximo permitido de 5MB.`
+        continue
+      }
+      accepted.push(file)
+    }
+
+    if (accepted.length === 0) {
+      setPhotoError(errorMsg || 'Não foi possível adicionar a imagem.')
       return
     }
 
-    setPhotoFile(file)
-    const previewUrl = URL.createObjectURL(file)
-    setPhotoPreview(previewUrl)
+    if (errorMsg) setPhotoError(errorMsg)
+    setPhotoFiles((prev) => [...prev, ...accepted])
+    setPhotoPreviews((prev) => [...prev, ...accepted.map((f) => URL.createObjectURL(f))])
   }
 
-  const removePhoto = () => {
-    setPhotoFile(null)
-    if (photoPreview) {
-      URL.revokeObjectURL(photoPreview)
-      setPhotoPreview(null)
-    }
-    setPhotoError(null)
+  const removePhoto = (index: number) => {
+    setPhotoPreviews((prev) => {
+      const next = [...prev]
+      const [removed] = next.splice(index, 1)
+      if (removed) URL.revokeObjectURL(removed)
+      return next
+    })
+    setPhotoFiles((prev) => prev.filter((_, i) => i !== index))
   }
 
   const markTouched = (fieldName: string) => {
@@ -362,6 +373,7 @@ export default function Cadastro() {
         userId: currentUserId,
         name: name.trim(),
         type: type as ListingTypeOption,
+        segmento: segmento || undefined,
         description: description.trim(),
         email: email.trim(),
         phone: phone.trim() || undefined,
@@ -379,20 +391,29 @@ export default function Cadastro() {
 
       const createdListing = await pb.collection('listings').create(listingPayload)
 
-      // 2. Upload optional photo if selected
-      if (photoFile && createdListing.id) {
+      // 2. Upload optional photos (up to 3, first one is main)
+      let photoFailures = 0
+      for (let i = 0; i < photoFiles.length; i++) {
+        const file = photoFiles[i]
+        if (!createdListing?.id) break
         try {
           const photoFormData = new FormData()
           photoFormData.append('listingId', createdListing.id)
-          photoFormData.append('url', photoFile)
-          photoFormData.append('isMain', 'true')
+          photoFormData.append('url', file)
+          photoFormData.append('isMain', i === 0 ? 'true' : 'false')
 
           await pb.collection('photos').create(photoFormData)
         } catch (photoErr) {
+          photoFailures++
           console.warn('Aviso ao carregar foto do anúncio:', photoErr)
-          // Photo upload failure is warned, listing is already saved as pendente
-          toast.warning('Anúncio criado com sucesso, mas houve uma falha ao enviar a foto de capa.')
         }
+      }
+      if (photoFailures > 0) {
+        toast.warning(
+          `Anúncio criado com sucesso, mas ${photoFailures} ${
+            photoFailures === 1 ? 'foto não pôde ser enviada' : 'fotos não puderam ser enviadas'
+          }. Você pode adicioná-las depois em Minha Área.`,
+        )
       }
 
       toast.success('Cadastro enviado com sucesso!')
@@ -745,6 +766,29 @@ export default function Cadastro() {
                     {step2Errors.type || currentStep2Errors.type}
                   </p>
                 )}
+              </div>
+
+              {/* Segmento (opcional) */}
+              <div className="space-y-1.5">
+                <Label htmlFor="listing-segmento" className="text-sm font-medium">
+                  Segmento (opcional)
+                </Label>
+                <Select
+                  value={segmento}
+                  onValueChange={(val: SegmentoValue) => setSegmento(val)}
+                  disabled={step2Submitting}
+                >
+                  <SelectTrigger id="listing-segmento" className="min-h-[44px]">
+                    <SelectValue placeholder="Selecione o segmento" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SEGMENTO_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="min-h-[44px]">
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* Nome */}
@@ -1111,48 +1155,58 @@ export default function Cadastro() {
               </div>
             </div>
 
-            {/* Foto de Capa (Opcional, máx 5MB, JPG/PNG) */}
+            {/* Fotos (Opcional, até 3, máx 5MB cada, JPG/PNG) */}
             <div className="space-y-2 pt-2 border-t border-border/60">
               <Label htmlFor="listing-photo" className="text-sm font-medium">
-                Foto Principal / Capa (opcional)
+                Fotos do Anúncio (opcional, até {MAX_PHOTOS})
               </Label>
               <p className="text-xs text-muted-foreground">
-                Formatos aceitos: JPG ou PNG. Tamanho máximo: 5MB. Esta foto será definida como
-                principal (capa) no diretório.
+                Formatos aceitos: JPG ou PNG. Tamanho máximo: 5MB cada. A primeira foto será
+                definida como principal (capa) no diretório.
               </p>
 
-              {photoPreview ? (
-                <div className="flex items-center gap-4 rounded-xl border border-border p-3 bg-muted/30">
-                  <img
-                    src={photoPreview}
-                    alt="Pré-visualização"
-                    className="h-16 w-16 rounded-lg object-cover border border-border"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">
-                      {photoFile?.name}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {photoFile ? `${(photoFile.size / (1024 * 1024)).toFixed(2)} MB` : ''}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={removePhoto}
-                    className="min-h-[44px] text-destructive hover:bg-destructive/10"
-                    disabled={step2Submitting}
-                  >
-                    <X className="h-4 w-4 mr-1" /> Remover
-                  </Button>
+              {photoPreviews.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {photoPreviews.map((previewUrl, idx) => (
+                    <div
+                      key={previewUrl}
+                      className="relative rounded-xl overflow-hidden border border-border bg-muted/30 p-1.5"
+                    >
+                      <div className="aspect-square w-full rounded-lg overflow-hidden bg-black/5">
+                        <img
+                          src={previewUrl}
+                          alt={`Pré-visualização da foto ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      {idx === 0 && (
+                        <span className="absolute top-2.5 left-2.5 inline-flex items-center rounded-md bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground shadow">
+                          Capa
+                        </span>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => removePhoto(idx)}
+                        aria-label={`Remover foto ${idx + 1}`}
+                        className="absolute top-2.5 right-2.5 h-8 w-8 p-0 min-h-[32px] min-w-[32px] text-destructive hover:bg-destructive/10 bg-background/90"
+                        disabled={step2Submitting}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
                 </div>
-              ) : (
+              )}
+
+              {photoFiles.length < MAX_PHOTOS && (
                 <div className="relative">
                   <Input
                     id="listing-photo"
                     type="file"
                     accept="image/jpeg,image/png"
+                    multiple
                     onChange={handlePhotoChange}
                     disabled={step2Submitting}
                     className="min-h-[44px] cursor-pointer file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"

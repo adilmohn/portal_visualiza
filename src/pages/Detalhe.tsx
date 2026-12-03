@@ -55,6 +55,11 @@ import { Eye } from 'lucide-react'
 import { ListingType } from '@/services/listings'
 import { toast } from '@/hooks/use-toast'
 
+const prefersReducedMotion =
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
 const TYPE_CONFIG: Record<
   ListingType,
   { label: string; badgeClass: string; schemaType: string; icon: typeof Building2 }
@@ -135,6 +140,20 @@ interface PhotoGalleryProps {
 
 const PhotoGallery = memo(function PhotoGallery({ photos, title, type }: PhotoGalleryProps) {
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const [isPaused, setIsPaused] = useState(false)
+
+  // Autoplay: avança a foto a cada ~4s; pausa em hover/foco/interação do usuário;
+  // desativado quando há apenas 1 foto ou quando o usuário prefere menos movimento.
+  const autoplayEnabled = photos.length > 1 && !prefersReducedMotion
+  const [userInteracted, setUserInteracted] = useState(false)
+
+  useEffect(() => {
+    if (!autoplayEnabled || userInteracted || isPaused) return
+    const timer = setInterval(() => {
+      setSelectedIndex((prev) => (prev < photos.length - 1 ? prev + 1 : 0))
+    }, 4000)
+    return () => clearInterval(timer)
+  }, [autoplayEnabled, userInteracted, isPaused, photos.length])
 
   // Safe fallback placeholder
   const placeholderUrl = useMemo(() => {
@@ -170,17 +189,25 @@ const PhotoGallery = memo(function PhotoGallery({ photos, title, type }: PhotoGa
   const activePhoto = photos[selectedIndex] || photos[0]
 
   const handlePrev = () => {
+    setUserInteracted(true)
     setSelectedIndex((prev) => (prev > 0 ? prev - 1 : photos.length - 1))
   }
 
   const handleNext = () => {
+    setUserInteracted(true)
     setSelectedIndex((prev) => (prev < photos.length - 1 ? prev + 1 : 0))
   }
 
   return (
     <div className="space-y-3">
       {/* Main photo */}
-      <div className="relative w-full aspect-video sm:aspect-[16/9] md:aspect-[21/10] overflow-hidden rounded-2xl border bg-black/5 shadow-sm group">
+      <div
+        className="relative w-full aspect-video sm:aspect-[16/9] md:aspect-[21/10] overflow-hidden rounded-2xl border bg-black/5 shadow-sm group"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onFocus={() => setIsPaused(true)}
+        onBlur={() => setIsPaused(false)}
+      >
         <img
           src={activePhoto.url}
           alt={`${title} - Foto ${selectedIndex + 1} de ${photos.length}`}
@@ -221,7 +248,10 @@ const PhotoGallery = memo(function PhotoGallery({ photos, title, type }: PhotoGa
               <button
                 key={photo.id || idx}
                 type="button"
-                onClick={() => setSelectedIndex(idx)}
+                onClick={() => {
+                  setUserInteracted(true)
+                  setSelectedIndex(idx)
+                }}
                 aria-label={`Ver foto ${idx + 1}`}
                 className={`relative flex-shrink-0 w-20 h-14 sm:w-24 sm:h-16 rounded-lg overflow-hidden border-2 transition-all min-h-[44px] ${
                   isSelected

@@ -16,6 +16,7 @@ export interface UserListingOption {
   userId?: string
   name: string
   type: string
+  segmento?: string
   description: string
   email: string
   phone?: string
@@ -95,6 +96,7 @@ export function usePromotionsAndVouchers() {
           userId?: string
           name?: string
           type?: string
+          segmento?: string
           description?: string
           email?: string
           phone?: string
@@ -116,6 +118,7 @@ export function usePromotionsAndVouchers() {
           userId: raw.userId,
           name: raw.name || 'Anúncio sem nome',
           type: raw.type || 'empresa',
+          segmento: raw.segmento || '',
           description: raw.description || '',
           email: raw.email || '',
           phone: raw.phone || '',
