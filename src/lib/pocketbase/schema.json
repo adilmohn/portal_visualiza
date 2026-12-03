@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T00:30:55.589Z",
+  "generatedAt": "2026-12-03T03:39:19.104Z",
   "collections": [
     {
       "name": "users",
@@ -212,6 +212,24 @@
           "required": false,
           "system": false,
           "selectValues": ["manual_review_required", "ia_indisponivel"]
+        },
+        {
+          "name": "segmento",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "Alimentação",
+            "Beleza e Estética",
+            "Educação",
+            "Saúde",
+            "Tecnologia",
+            "Serviços",
+            "Comércio",
+            "Construção",
+            "Transporte",
+            "Outro"
+          ]
         }
       ],
       "indexes": [

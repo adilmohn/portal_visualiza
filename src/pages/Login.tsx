@@ -1,8 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { LogIn, Mail, Lock, Loader2, ArrowRight, KeyRound, CheckCircle2 } from 'lucide-react'
-import { useAuth } from '@/hooks/use-auth'
+import {
+  LogIn,
+  Mail,
+  Lock,
+  Loader2,
+  ArrowRight,
+  KeyRound,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/hooks/use-auth'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -36,6 +46,11 @@ export default function Login() {
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [resetDone, setResetDone] = useState(false)
+
+  // Lupa de visualização de senha (uma por campo)
+  const [showPassword, setShowPassword] = useState(false)
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [showNewPasswordConfirm, setShowNewPasswordConfirm] = useState(false)
 
   useEffect(() => {
     if (isResetRoute) setMode('reset')
@@ -187,31 +202,65 @@ export default function Login() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="new-password">Nova senha</Label>
-                <Input
-                  id="new-password"
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mínimo de 8 caracteres"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  disabled={isSubmitting}
-                />
+                <div className="relative">
+                  <Input
+                    id="new-password"
+                    type={showNewPassword ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mínimo de 8 caracteres"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    className="pr-12"
+                    disabled={isSubmitting}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setShowNewPassword((v) => !v)}
+                    aria-label={showNewPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute right-1 top-1/2 h-11 w-11 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="new-password-confirm">Confirmar nova senha</Label>
-                <Input
-                  id="new-password-confirm"
-                  type="password"
-                  value={newPasswordConfirm}
-                  onChange={(e) => setNewPasswordConfirm(e.target.value)}
-                  placeholder="Repita a nova senha"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  disabled={isSubmitting}
-                />
+                <div className="relative">
+                  <Input
+                    id="new-password-confirm"
+                    type={showNewPasswordConfirm ? 'text' : 'password'}
+                    value={newPasswordConfirm}
+                    onChange={(e) => setNewPasswordConfirm(e.target.value)}
+                    placeholder="Repita a nova senha"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    className="pr-12"
+                    disabled={isSubmitting}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setShowNewPasswordConfirm((v) => !v)}
+                    aria-label={showNewPasswordConfirm ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute right-1 top-1/2 h-11 w-11 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showNewPasswordConfirm ? (
+                      <EyeOff className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </div>
               </div>
             </CardContent>
 
@@ -364,15 +413,29 @@ export default function Login() {
                 <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                 <Input
                   id="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Sua senha secreta"
                   required
                   autoComplete="current-password"
-                  className="pl-9"
+                  className="pl-9 pr-12"
                   disabled={isSubmitting}
                 />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  className="absolute right-1 top-1/2 h-11 w-11 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-5 w-5" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </Button>
               </div>
             </div>
           </CardContent>
