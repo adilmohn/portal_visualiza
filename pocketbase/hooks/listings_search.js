@@ -8,6 +8,7 @@ routerAdd('GET', '/backend/v1/listings/search', (e) => {
     const city = (query.city || '').trim()
     const neighborhood = (query.neighborhood || '').trim()
     const type = (query.type || '').trim()
+    const segmento = (query.segmento || '').trim()
     const keyword = (query.keyword || '').trim()
     const pageRaw = parseInt(query.page || '1', 10)
     const page = isNaN(pageRaw) || pageRaw < 1 ? 1 : pageRaw
@@ -35,6 +36,11 @@ routerAdd('GET', '/backend/v1/listings/search', (e) => {
     if (type) {
       const safeType = type.replace(/'/g, "\\'")
       filters.push(`type = '${safeType}'`)
+    }
+
+    if (segmento) {
+      const safeSegmento = segmento.replace(/'/g, "\\'")
+      filters.push(`segmento = '${safeSegmento}'`)
     }
 
     if (keyword) {
@@ -96,6 +102,7 @@ routerAdd('GET', '/backend/v1/listings/search', (e) => {
         id: item.id,
         name: item.getString('name'),
         type: item.getString('type'),
+        segmento: item.getString('segmento'),
         description: item.getString('description'),
         email: item.getString('email'),
         phone: item.getString('phone'),

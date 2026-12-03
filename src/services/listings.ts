@@ -9,6 +9,7 @@ export interface ListingItem {
   userId?: string
   name: string
   type: ListingType
+  segmento?: string
   description: string
   email: string
   phone?: string
@@ -40,6 +41,7 @@ export interface SearchListingsParams {
   city?: string
   neighborhood?: string
   type?: ListingType | ''
+  segmento?: string
   keyword?: string
   page?: number
 }
@@ -71,6 +73,7 @@ export async function searchListings(
   if (params.city) query.city = params.city
   if (params.neighborhood) query.neighborhood = params.neighborhood
   if (params.type) query.type = params.type
+  if (params.segmento) query.segmento = params.segmento
   if (params.keyword) query.keyword = params.keyword
   if (params.page && params.page > 0) query.page = params.page
 
@@ -101,6 +104,10 @@ export async function searchListings(
     if (params.type) {
       const safeType = params.type.replace(/'/g, "\\'")
       filters.push(`type = '${safeType}'`)
+    }
+    if (params.segmento) {
+      const safeSegmento = params.segmento.replace(/'/g, "\\'")
+      filters.push(`segmento = '${safeSegmento}'`)
     }
     if (params.keyword) {
       const safeKeyword = params.keyword.replace(/'/g, "\\'")
@@ -141,6 +148,7 @@ export async function searchListings(
           const rawRec = rec as unknown as {
             name?: string
             type?: ListingType
+            segmento?: string
             description?: string
             email?: string
             phone?: string
@@ -165,6 +173,7 @@ export async function searchListings(
             id: rec.id,
             name: rawRec.name || '',
             type: (rawRec.type || 'empresa') as ListingType,
+            segmento: rawRec.segmento || undefined,
             description: rawRec.description || '',
             email: rawRec.email || '',
             phone: rawRec.phone,

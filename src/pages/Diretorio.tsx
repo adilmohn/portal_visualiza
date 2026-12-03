@@ -46,6 +46,7 @@ import {
   GeoLocationOption,
 } from '@/services/listings'
 import { formatCounterValue } from '@/services/counters'
+import { SEGMENTO_OPTIONS, SEGMENTO_LABELS } from '@/lib/segmento'
 import pb from '@/lib/pocketbase/client'
 
 const ALL_FILTER_VALUE = '__all__'
@@ -94,6 +95,7 @@ export default function Diretorio() {
   const paramCity = searchParams.get('city') || ''
   const paramNeighborhood = searchParams.get('neighborhood') || ''
   const paramType = (searchParams.get('type') || '') as ListingType | ''
+  const paramSegmento = searchParams.get('segmento') || ''
   const paramKeyword = searchParams.get('keyword') || ''
   const paramPage = parseInt(searchParams.get('page') || '1', 10) || 1
 
@@ -252,6 +254,22 @@ export default function Diretorio() {
     [setSearchParams],
   )
 
+  const handleSegmentoChange = useCallback(
+    (value: string) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        if (value && value !== ALL_FILTER_VALUE) {
+          next.set('segmento', value)
+        } else {
+          next.delete('segmento')
+        }
+        next.set('page', '1')
+        return next
+      })
+    },
+    [setSearchParams],
+  )
+
   const handleClearFilters = useCallback(() => {
     setKeywordInput('')
     setSearchParams(new URLSearchParams(), { replace: true })
@@ -276,16 +294,17 @@ export default function Diretorio() {
       city: paramCity,
       neighborhood: paramNeighborhood,
       type: paramType,
+      segmento: paramSegmento,
       keyword: paramKeyword,
       page: paramPage,
     }),
-    [paramState, paramCity, paramNeighborhood, paramType, paramKeyword, paramPage],
+    [paramState, paramCity, paramNeighborhood, paramType, paramSegmento, paramKeyword, paramPage],
   )
 
   const { status, items, total, totalPages, refetch } = useListingSearch(searchParamsObject)
 
   const hasActiveFilters = Boolean(
-    paramState || paramCity || paramNeighborhood || paramType || paramKeyword,
+    paramState || paramCity || paramNeighborhood || paramType || paramSegmento || paramKeyword,
   )
 
   // Track contact event click for analytics
@@ -331,8 +350,37 @@ export default function Diretorio() {
         className="mb-8 rounded-2xl border bg-card p-4 sm:p-6 shadow-sm transition-all"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
+          {/* Segmento Select */}
+          <div className="sm:col-span-1 lg:col-span-2">
+            <label
+              htmlFor="directory-segmento-select"
+              className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5"
+            >
+              Segmento
+            </label>
+            <Select value={paramSegmento || ALL_FILTER_VALUE} onValueChange={handleSegmentoChange}>
+              <SelectTrigger
+                id="directory-segmento-select"
+                aria-label="Filtrar por segmento"
+                className="h-11 min-h-[44px] focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <SelectValue placeholder="Todos os segmentos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_FILTER_VALUE} className="min-h-[44px]">
+                  Todos os segmentos
+                </SelectItem>
+                {SEGMENTO_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value} className="min-h-[44px]">
+                    {SEGMENTO_LABELS[opt.value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           {/* Keyword Search */}
-          <div className="sm:col-span-2 lg:col-span-4">
+          <div className="sm:col-span-2 lg:col-span-2">
             <label
               htmlFor="directory-search-input"
               className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5"

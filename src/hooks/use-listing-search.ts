@@ -34,6 +34,7 @@ export function useListingSearch(params: SearchListingsParams): UseListingSearch
     city: params.city || '',
     neighborhood: params.neighborhood || '',
     type: params.type || '',
+    segmento: params.segmento || '',
     keyword: params.keyword || '',
     page: params.page || 1,
   })
@@ -49,6 +50,7 @@ export function useListingSearch(params: SearchListingsParams): UseListingSearch
         (searchParams.city || '') === (activeParamsRef.current.city || '') &&
         (searchParams.neighborhood || '') === (activeParamsRef.current.neighborhood || '') &&
         (searchParams.type || '') === (activeParamsRef.current.type || '') &&
+        (searchParams.segmento || '') === (activeParamsRef.current.segmento || '') &&
         (searchParams.keyword || '') === (activeParamsRef.current.keyword || '') &&
         (searchParams.page || 1) === (activeParamsRef.current.page || 1)
       ) {
